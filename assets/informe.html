@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Informe de seguridad</title>
+<style>
+  :root { --bg:#f5f7f9; --card:#fff; --line:#d5dce3; --txt:#17212b; --dim:#52606d; --bad:#a61b1b; --ok:#176b3a; --link:#1f5f99 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.6 system-ui,sans-serif }
+  .conf { background:#17212b; color:#fff; padding:8px 20px; font-size:.9rem }
+  main { max-width:960px; margin:0 auto; padding:28px 20px 70px }
+  h1 { font-size:1.9rem; line-height:1.2; margin:0 0 4px } h2 { margin:44px 0 12px; font-size:1.35rem } h3 { margin:0 0 6px; font-size:1.08rem }
+  p { margin:0 0 10px } .dim { color:var(--dim) } .bad { color:var(--bad) } .ok { color:var(--ok) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:14px }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px }
+  .tag { border:1px solid var(--line); border-radius:6px; padding:1px 8px; font-size:.85rem }
+  .tag.alta,.tag.critica { color:var(--bad); border-color:var(--bad); font-weight:600 }
+  .tag.desplegado { color:var(--ok); border-color:var(--ok) }
+  dl { margin:0; display:grid; grid-template-columns:130px 1fr; gap:6px 14px } dt { color:var(--dim) } dd { margin:0; overflow-wrap:anywhere; white-space:pre-line }
+  ol,ul { margin:0 0 10px; padding-left:22px } li { margin-bottom:6px }
+  .scroll { overflow-x:auto } table { width:100%; border-collapse:collapse; background:var(--card) }
+  th,td { text-align:left; vertical-align:top; padding:9px 12px; border:1px solid var(--line) } th { font-size:.9rem }
+  a { color:var(--link) }
+  @media (max-width:600px) { dl { grid-template-columns:1fr; gap:0 } dd { margin-bottom:8px } }
+  @media print { body { background:#fff } .card,tr { break-inside:avoid } }
+</style>
+</head>
+<body>
+<div class="conf">Confidencial · No publicar ni subir a repositorios públicos</div>
+<main id="main"></main>
+<script>
+"use strict";
+/* ===== COMPLETAR (ejemplo ficticio: reemplazarlo entero) ===== */
+const REPORT = {
+  project: "Tienda de ejemplo",
+  date: "AAAA-MM-DD",
+  summary: "Dos fallas leves y una media permiten, juntas, tomar la cuenta de cualquier cliente.",
+  scope: ["Recuperación de contraseña", "Inicio de sesión"],
+  notCovered: ["Infraestructura y copias de seguridad"],
+  barriers: ["Los precios se calculan en el servidor: cambiarlos en el navegador no afecta el cobro."],
+};
+const START = ["acceso a internet"];
+const DAMAGES = [
+  { id: "cuenta ajena", title: "Toma de cuentas de clientes", impact: "Alguien compra y ve datos personales en nombre de otra persona." },
+];
+const FINDINGS = [
+  {
+    id: "F1", title: "El login revela qué emails existen", severity: "leve", certainty: "verificado", status: "abierto",
+    needs: ["acceso a internet"], gives: ["emails registrados"],
+    threat: "El mensaje de error cambia según si la cuenta existe.",
+    evidence: "src/login.js:40",
+    fix: "Responder siempre el mismo mensaje, con el mismo tiempo de respuesta.",
+    test: "Email existente e inexistente devuelven la misma respuesta.",
+    sideEffects: "Quien se equivoca de email no recibe una pista.",
+  },
+  {
+    id: "F2", title: "No hay límite de intentos", severity: "leve", certainty: "verificado", status: "abierto",
+    needs: ["acceso a internet"], gives: ["intentos ilimitados"],
+    threat: "Se puede probar una y otra vez sin que nada lo frene.",
+    evidence: "src/server.js:12, sin control de frecuencia",
+    fix: "Limitar intentos por cuenta y por origen.",
+    test: "Pasado el límite, responde 429.",
+    sideEffects: "Definir cómo se desbloquea un cliente legítimo.",
+  },
+  {
+    id: "F3", title: "El código de recuperación es corto y no vence", severity: "media", certainty: "deducido", status: "abierto",
+    needs: ["emails registrados", "intentos ilimitados"], gives: ["cuenta ajena"],
+    threat: "Con tiempo suficiente, el código se puede adivinar.",
+    evidence: "src/reset.js:22",
+    fix: "Enlace aleatorio de un solo uso que vence en 15 minutos.",
+    test: "Un enlace vencido o ya usado se rechaza.",
+    sideEffects: "Los códigos ya enviados dejan de servir.",
+  },
+];
+/* ===== MOTOR (no hace falta tocarlo) ===== */
+const LEVELS = ["critica", "alta", "media", "leve"];
+const LABELS = { critica: "crítica" };
+
+// Capacidades alcanzables y qué hallazgo dio cada una, hasta que una vuelta completa no suma nada.
+function reach(findings) {
+  const from = new Map(START.map((c) => [c, null]));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const f of findings) {
+      if (!f.needs.every((c) => from.has(c))) continue;
+      for (const c of f.gives) if (!from.has(c)) { from.set(c, f); grew = true; }
+    }
+  }
+  return from;
+}
+function pathTo(capability, from, steps = []) {
+  const f = from.get(capability);
+  if (!f || steps.includes(f)) return steps;
+  f.needs.forEach((c) => pathTo(c, from, steps));
+  if (!steps.includes(f)) steps.push(f);
+  return steps;
+}
+const live = FINDINGS.filter((f) => f.status !== "desplegado");
+const now = reach(live);
+const chains = DAMAGES.map((damage) => {
+  const open = now.has(damage.id);
+  return {
+    damage, open,
+    steps: pathTo(damage.id, open ? now : reach(FINDINGS)),
+    cuts: open ? live.filter((f) => !reach(live.filter((x) => x !== f)).has(damage.id)) : [],
+  };
+});
+const openChains = chains.filter((c) => c.open);
+const cutCount = (f) => openChains.filter((c) => c.cuts.includes(f)).length;
+const stepCount = (f) => openChains.filter((c) => c.steps.includes(f)).length;
+const plan = [...live].sort((a, b) =>
+  cutCount(b) - cutCount(a) || stepCount(b) - stepCount(a) || LEVELS.indexOf(a.severity) - LEVELS.indexOf(b.severity));
+
+const known = new Set([...START, ...FINDINGS.flatMap((f) => f.gives)]);
+const warnings = [
+  ...FINDINGS.flatMap((f) => f.needs.filter((c) => !known.has(c)).map((c) => `Dato sin origen: ${f.id} necesita "${c}" y ningún hallazgo lo da.`)),
+  ...DAMAGES.filter((d) => !known.has(d.id)).map((d) => `Dato sin origen: ningún hallazgo produce el daño "${d.id}".`),
+  ...FINDINGS.filter((f) => !f.fix).map((f) => `${f.id} no tiene solución propuesta.`),
+  ...FINDINGS.filter((f) => !LEVELS.includes(f.severity) || !["verificado", "deducido"].includes(f.certainty) || !["abierto", "en rama", "desplegado"].includes(f.status))
+    .map((f) => `${f.id} tiene una severidad, certeza o estado no reconocido.`),
+];
+
+const el = (tag, cls, ...children) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.append(...children); // los textos se agregan como texto, nunca como HTML
+  return node;
+};
+const list = (tag, items, empty) => items.length ? el(tag, "", ...items.map((i) => el("li", "", i))) : el("p", "dim", empty);
+const link = (f) => { const a = el("a", "", f.id); a.href = "#" + f.id; return a; };
+const links = (items) => items.flatMap((f, i) => (i ? [", ", link(f)] : [link(f)]));
+const main = document.getElementById("main");
+document.title = "Informe de seguridad · " + REPORT.project;
+
+main.append(el("h1", "", "Informe de seguridad · " + REPORT.project), el("p", "dim", REPORT.date));
+if (warnings.length) {
+  const box = el("div", "card", el("h3", "bad", "Revisar antes de entregar"), list("ul", warnings));
+  box.id = "warnings";
+  main.append(box);
+}
+main.append(
+  el("p", "", REPORT.summary),
+  el("p", openChains.length ? "bad" : "ok", el("strong", "",
+    `${openChains.length} de ${DAMAGES.length} daños graves son alcanzables hoy. ${live.length} de ${FINDINGS.length} fallas siguen sin desplegar su solución.`)),
+);
+
+main.append(el("h2", "", "Cómo se combinan las fallas"));
+if (!chains.length) main.append(el("p", "dim", "No se definieron daños graves."));
+chains.forEach(({ damage, open, steps, cuts }) => {
+  const sure = steps.every((f) => f.certainty === "verificado");
+  const card = el("div", "card", el("h3", "", damage.title),
+    el("p", open ? "bad" : "ok", el("strong", "", open ? "Alcanzable hoy" : steps.length ? "Cortada" : "Sin camino conocido")),
+    el("p", "", damage.impact));
+  if (steps.length) {
+    card.append(
+      el("ol", "", ...steps.map((f) => el("li", "", link(f), ` ${f.title} (${LABELS[f.severity] || f.severity}) → da: ${f.gives.join(", ")}`))),
+      el("p", "dim", sure ? "Todos los eslabones están verificados." : "Cadena deducida: al menos un eslabón no está verificado."));
+  }
+  if (open) card.append(cuts.length
+    ? el("p", "", el("strong", "", "Alcanza con corregir una de estas: "), ...links(cuts))
+    : el("p", "", el("strong", "", "Ninguna corrección sola la corta: hace falta más de una.")));
+  main.append(card);
+});
+
+main.append(el("h2", "", "Qué corregir primero"));
+if (plan.length) {
+  const row = (cell, values) => el("tr", "", ...values.map((v) => el(cell, "", ...[v].flat())));
+  main.append(el("div", "scroll", el("table", "", el("thead", "", row("th", ["Orden", "Falla", "Solución", "Cadenas que corta sola", "Estado"])),
+    el("tbody", "", ...plan.map((f, i) => row("td", [String(i + 1), [link(f), " " + f.title], f.fix || "—", String(cutCount(f)), f.status]))))));
+} else main.append(el("p", "ok", "No quedan correcciones pendientes."));
+
+main.append(el("h2", "", "Amenazas y soluciones"));
+if (!FINDINGS.length) main.append(el("p", "dim", "No se encontraron fallas en lo revisado."));
+FINDINGS.forEach((f) => {
+  const card = el("article", "card", el("h3", "", `${f.id} · ${f.title}`),
+    el("div", "tags", el("span", "tag " + f.severity, "Severidad propia: " + (LABELS[f.severity] || f.severity)), el("span", "tag", f.certainty), el("span", "tag " + f.status, f.status)));
+  card.id = f.id;
+  const dl = el("dl", "");
+  [["Amenaza", f.threat], ["Necesita", f.needs.join(", ")], ["Da", f.gives.join(", ") || "nada por sí sola"], ["Evidencia", f.evidence],
+    ["Solución", f.fix], ["Cómo se prueba", f.test], ["Qué puede afectar", f.sideEffects]]
+    .forEach(([name, value]) => { if (value) dl.append(el("dt", "", name), el("dd", "", value)); });
+  card.append(dl);
+  main.append(card);
+});
+
+main.append(
+  el("h2", "", "Lo que ya funciona"), list("ul", REPORT.barriers, "Sin barreras registradas."),
+  el("h2", "", "Alcance"), el("h3", "", "Se revisó"), list("ul", REPORT.scope, "Sin detallar."),
+  el("h3", "", "No se revisó"), list("ul", REPORT.notCovered, "Sin detallar."));
+</script>
+</body>
+</html>

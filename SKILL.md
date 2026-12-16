@@ -1,6 +1,6 @@
 ---
 name: jnc-blue
-description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), clasifica CVE de dependencias según dónde se ejecutan, corrige con tests de regresión y genera un simulador HTML "antes / después" sin tráfico real. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
+description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), se hace preguntas recursivas para encontrar fallas leves que combinadas causan un daño catastrófico, clasifica CVE de dependencias según dónde se ejecutan, corrige con tests de regresión y entrega siempre un informe HTML de amenazas y soluciones. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
 trigger: /jnc-blue
 ---
 
@@ -8,6 +8,15 @@ trigger: /jnc-blue
 
 El objetivo es **cerrar** fallas en un sistema que el usuario controla, y que el equipo entienda por qué. Cada hallazgo
 termina en una corrección con su test, no en un exploit.
+
+## Dos reglas que siempre se aplican
+
+1. **Preguntar de forma recursiva.** Ante cada hecho, aunque parezca inofensivo: *¿qué da?, ¿qué supone?, ¿con qué se
+   junta?, ¿y si se repite?, ¿quién se entera?* Cada respuesta abre la pregunta siguiente, hasta que una vuelta completa
+   no suma nada. Nunca descartar algo "por leve" sin haberlo combinado con el resto. Leer `references/preguntas.md`
+   **antes** de empezar. Se hace por cuenta propia: al usuario se le consulta solo lo que el código no puede responder.
+2. **Entregar el informe HTML.** Ningún análisis está terminado sin él, aunque sea puntual o no haya fallas. Se genera
+   con `references/informe.md` y `assets/informe.html`.
 
 ## Límites
 
@@ -21,7 +30,8 @@ termina en una corrección con su test, no en un exploit.
 
 ## Recorrido
 
-Hacerlo en orden. Si el pedido es puntual ("revisá esta ruta"), usar solo los pasos que correspondan.
+Hacerlo en orden. Si el pedido es puntual ("revisá esta ruta"), acotar los pasos 1 a 8 a lo que corresponda. El 4 y el 9
+no se saltean.
 
 ### 1. Mapa de confianza
 Dibujar quién habla con quién y **en qué punto se agregan las credenciales**. Para cada salto: qué token viaja, quién lo
@@ -36,11 +46,16 @@ Listar todas las rutas, incluidas las de debug y las que "solo usa el front". De
 destino, método, encabezados o id controla el cliente?, ¿qué devuelve?
 
 ### 3. Buscar fallas por clase
-Seguir `references/fallas.md`: señales en el código, corrección y tests negativos de cada clase.
+Seguir `references/fallas.md`: señales en el código, corrección y tests negativos de cada clase. Anotar cada hecho como
+**necesita → da**, también los leves y los comportamientos normales que podrían servir de eslabón.
 
-### 4. Encadenar
-Una falla sola puede parecer menor. Armar la cadena: *obtener token → alcanzar el backend → leer o escribir lo ajeno*.
-La severidad sale de hasta dónde llega la cadena, no del primer eslabón.
+### 4. Encadenar con preguntas recursivas
+Definir los daños catastróficos y correr el ciclo de `references/preguntas.md` en las dos direcciones: desde lo que tiene
+cualquiera hacia adelante, y desde cada daño hacia atrás. Por ejemplo: *obtener token → alcanzar el backend → leer o
+escribir lo ajeno*.
+
+La prioridad sale de hasta dónde llega la cadena, no de cada eslabón. Los pasos 5 y 6 también aportan piezas: si suman
+una capacidad, volver acá.
 
 Preguntar en cada eslabón: **autenticado, ¿pero como quién y sobre qué?** "El token existe" no es autorización.
 
@@ -53,6 +68,8 @@ Seguir `references/dependencias.md`. Se ordenan por **dónde se ejecutan** (prod
 circunstancia que las vuelve explotables, no solo por el puntaje.
 
 ### 7. Corregir
+- **Empezar por lo que corta más cadenas**, aunque sea una falla leve. Después, repetir el paso 4 para ver si queda otro
+  camino.
 - **Cortar el acceso y además arreglar el origen.** Cerrar el front no protege una API que también usan otros.
 - Eliminar antes que proteger: una ruta que nadie necesita se borra, tras buscar sus usos.
 - Lista blanca, no lista negra. Ante configuración inválida, fallar cerrado.
@@ -65,21 +82,19 @@ circunstancia que las vuelve explotables, no solo por el puntaje.
 Por cada corrección, un test del uso legítimo y varios negativos (ver cada clase en `fallas.md`). Comprobar que el test
 negativo **falla sin la corrección**. Correr la suite antes y después, para no atribuirse ni ocultar fallas previas.
 
-### 9. Explicar
-Si hay que mostrarlo a un equipo, generar el simulador con `references/simulador.md`.
+### 9. Informar
+Generar el informe HTML (`references/informe.md`). Es obligatorio. El simulador (`references/simulador.md`) es un extra,
+para cuando hay que mostrarle el ataque paso a paso a un equipo.
 
 ## Entrega
 
-1. **Resumen** en dos o tres frases: hasta dónde llegaba la cadena y qué quedó cerrado.
-2. **Hallazgos** por prioridad:
-
-   | Campo | Contenido |
-   |---|---|
-   | Falla | Qué permite, en lenguaje llano, con `archivo:línea` |
-   | Circunstancia | Qué tiene que darse para que ocurra |
-   | Certeza | Verificado o deducido |
-   | Corrección | Cambio, impacto y qué función podría afectar |
-   | Estado | Corregido y probado / corregido sin desplegar / pendiente |
-
-3. **Pendientes**, a la vista: lo no corregido, lo no probado, y lo corregido en una rama que todavía no se mergeó. Una
+1. **El informe HTML**, con su ruta completa. Contiene cadenas, amenazas, soluciones, orden de corrección y alcance.
+2. **En el chat**, breve: hasta qué daño llega hoy la cadena más grave, qué corrección la corta y qué quedó cerrado.
+3. **Pendientes**, a la vista: lo no corregido, lo no probado, y lo corregido en una rama que todavía no se desplegó. Una
    corrección sin desplegar no protege.
+
+Antes de cerrar, comprobar:
+- [ ] La última vuelta de preguntas no sumó ninguna capacidad, o está escrito qué faltó recorrer.
+- [ ] Cada falla tiene solución, certeza y estado.
+- [ ] El informe abre sin avisos y no contiene secretos ni datos personales.
+- [ ] La carpeta del informe está fuera de Git y de la imagen.
