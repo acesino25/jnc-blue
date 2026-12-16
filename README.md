@@ -22,6 +22,7 @@ Después, en Claude Code: `/jnc-blue revisá la seguridad de este proyecto`.
 | `references/preguntas.md` | Preguntas recursivas para combinar fallas leves |
 | `references/fallas.md` | Clases de fallas: señales, corrección y tests negativos |
 | `references/dependencias.md` | Cómo clasificar y corregir CVE según dónde se ejecutan |
+| `references/actualizacion.md` | Actualizar el framework y el stack: línea de base, entorno limpio, despliegue y PR |
 | `references/informe.md` | Cómo completar el informe obligatorio |
 | `assets/informe.html` | Plantilla del informe: calcula cadenas y prioridades |
 | `references/simulador.md` | Cómo armar el simulador (opcional) |

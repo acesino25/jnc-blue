@@ -1,6 +1,6 @@
 ---
 name: jnc-blue
-description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), se hace preguntas recursivas para encontrar fallas leves que combinadas causan un daño catastrófico, clasifica CVE de dependencias según dónde se ejecutan y si el código llega a la ruta vulnerable, corrige con tests de regresión y entrega siempre un informe HTML de amenazas y soluciones. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
+description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), se hace preguntas recursivas para encontrar fallas leves que combinadas causan un daño catastrófico, clasifica CVE de dependencias según dónde se ejecutan y si el código llega a la ruta vulnerable, actualiza el framework y el stack con línea de base, entorno limpio y despliegue documentado, mide TLS y riesgo post-cuántico, integra ramas sin regresiones silenciosas, corrige con tests de regresión y entrega siempre un informe HTML de amenazas y soluciones. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, interpretar un pip-audit, actualizar Django u otro framework, integrar una rama, revisar TLS o migración post-cuántica, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
 trigger: /jnc-blue
 ---
 
@@ -66,7 +66,8 @@ Preguntar en cada eslabón: **autenticado, ¿pero como quién y sobre qué?** "E
 Anotar la brecha como un hallazgo más.
 
 ### 6. Dependencias
-Seguir `references/dependencias.md`. Se ordenan por **dónde se ejecutan** (producción, build, equipo local), por
+Seguir `references/dependencias.md`; si el pedido es actualizar el framework o el stack completo, también
+`references/actualizacion.md`. Se ordenan por **dónde se ejecutan** (producción, build, equipo local), por
 **alcanzabilidad** (si el código ejecuta la función afectada) y por la circunstancia que las vuelve explotables, no solo
 por el puntaje. Un paquete instalado no es un riesgo hasta que se demuestra que su ruta vulnerable corre; los
 descartados se informan con su motivo.
@@ -81,6 +82,11 @@ descartados se informan con su motivo.
 - Revisar qué rompe: confirmar que cada función legítima siga andando contra el backend **real** y no solo contra el
   falso. Un mock más permisivo que el backend esconde errores.
 - Ramas separadas por repositorio. Commits que explican qué se cerró, sin publicar un exploit.
+- No descartar trabajo ajeno para limpiar el árbol: nada de `reset --hard` ni `checkout --` sobre cambios que no son
+  propios.
+- Al integrar ramas, buscar las regresiones que Git no marca como conflicto (`fallas.md`, clase 9).
+- Si una corrección depende de infraestructura (versión de OpenSSL, TLS en un servidor, rotar un secreto), el código
+  la deja medible y verificable en el despliegue, y el resto va a pendientes con su responsable.
 
 ### 8. Probar
 Por cada corrección, un test del uso legítimo y varios negativos (ver cada clase en `fallas.md`). Comprobar que el test
@@ -91,6 +97,9 @@ negativo **falla sin la corrección**. Correr la suite antes y después, para no
   aplicación.
 - Al actualizar dependencias, comparar con la misma prueba de humo la versión anterior y la nueva, en una copia del
   entorno (`dependencias.md`, paso 5).
+- Si un antivirus o proxy intercepta TLS en el equipo, las pruebas con sockets miden al proxy: hacer el handshake en
+  memoria.
+- No declarar probado lo que no se ejecutó: queda en pendientes, con el motivo.
 
 ### 9. Informar
 Generar el informe HTML (`references/informe.md`). Es obligatorio. El simulador (`references/simulador.md`) es un extra,
@@ -109,3 +118,5 @@ Antes de cerrar, comprobar:
 - [ ] El informe abre sin avisos y no contiene secretos ni datos personales. Buscar en el archivo cada secreto hallado
       durante el análisis (por su valor y por su comienzo): es fácil copiarlo al describir dónde está.
 - [ ] La carpeta del informe está fuera de Git y de la imagen.
+- [ ] Cada validación informada se ejecutó de verdad; lo no probado figura en pendientes.
+- [ ] Después de cada corrección se repasaron los CVE descartados que dependían de lo cambiado.

@@ -123,7 +123,59 @@ se **rotan**. Correr el chequeo de despliegue del framework (`manage.py check --
 **Tests:** arrancar sin la variable falla; con el entorno vacío no se activan debug ni herramientas de desarrollo; el
 cliente HTTP rechaza un certificado inválido.
 
-## 8. Rastro
+## 8. Cifrado en tránsito y riesgo cuántico
+
+**Señales:** clientes HTTP con `verify=False` o sin TLS hacia proveedores de identidad, almacenamiento o APIs internas;
+firmas de tokens con RSA o ECDSA; un inventario que marca "post-cuántico" sin haber medido qué se negocia.
+
+**Primero lo urgente.** Antes del riesgo cuántico, comprobar que el canal esté **verificado**: sin verificación, hoy
+mismo cualquiera en la red se hace pasar por el servidor. Si una clave HMAC (por ejemplo, el `client_secret` que firma
+id_token HS256) viajó por un canal sin verificar, rotarla.
+
+**Qué rompe una computadora cuántica.** Shor rompe RSA, ECDSA y el intercambio ECDHE. El tráfico grabado hoy podría
+descifrarse mañana (*harvest now, decrypt later*). HMAC y AES no se rompen (Grover solo reduce el margen): una firma HS256
+con un secreto largo no es el problema.
+
+**Medir, no suponer:**
+- El grupo híbrido (X25519MLKEM768) solo se negocia si **los dos extremos** lo ofrecen. Basta que uno use una versión
+  vieja para caer a x25519 clásico sin error: hay que mirar el grupo negociado.
+- En Python, `ssl` usa el OpenSSL **del intérprete**, no el que trae `cryptography`. Revisar `ssl.OPENSSL_VERSION` en el
+  Python que corre en producción (OpenSSL 3.5 o posterior para ML-KEM).
+- Si la biblioteca no expone el grupo, leerlo del ServerHello (viaja sin cifrar) haciendo solo el handshake, sin mandar
+  pedidos ni credenciales.
+- Un antivirus o proxy con inspección TLS termina la conexión y abre otra con su certificado, incluso hacia 127.0.0.1.
+  Lo que se mide es la conexión con el proxy: informar el emisor del certificado recibido. En los tests, hacer el
+  handshake en memoria (por ejemplo, con `ssl.MemoryBIO`), sin sockets.
+
+**Corrección:** verificación y TLS activados por defecto, con opción de bundle de CA interna, nunca desactivados en
+silencio. Chequeos de despliegue que fallan si alguien los apaga (en Django, `checks.register(..., deploy=True)` con
+errores, no avisos). Un comando que mida el grupo negociado contra los destinos configurados. Lo que depende de
+infraestructura (versión de OpenSSL, servidores que acepten el híbrido, firmas post-cuánticas en el proveedor de
+identidad) va a pendientes con su responsable.
+
+**Tests:** con el entorno vacío, la verificación y HTTPS quedan activados; el cliente HTTP recibe `verify=True`; los
+chequeos dan error si se desactivan; el sondeo distingue híbrido, clásico y TLS 1.2 según la versión de OpenSSL.
+
+## 9. Integrar ramas: regresiones que no dan conflicto
+
+Git solo avisa cuando dos ramas tocan las mismas líneas. Los choques de comportamiento pasan sin conflicto:
+
+- **Un filtro que desaparece se ignora en silencio.** Muchos frameworks (django-filter, DRF) ignoran parámetros
+  desconocidos: el cliente pide `?campo=x` y recibe **todo**. Comparar los filtros, campos y rutas públicas de la API
+  antes y después del merge.
+- **Parámetros sin validar.** Pasar texto de la query directo al ORM convierte un valor inválido en un 500. Validar con
+  el mecanismo del framework (un FilterSet o serializer) y responder 400.
+- **Permisos dispares.** Comparar las clases de permiso de todos los endpoints: si casi todos exigen sesión y uno nuevo
+  permite lectura anónima, preguntar si es intencional. Revisar especialmente filtros que exponen estados ocultos
+  (`?publicado=false`, `?activo=false`).
+- **La rama vieja no conoce la base nueva.** Si la rama sale de antes de una actualización del framework, comprobar sus
+  migraciones, ajustes y plantillas contra la versión nueva.
+
+**Cómo integrar:** rama nueva desde `main` actualizado, merge sin commit, resolver conservando el trabajo de las dos
+partes (comprobar que ninguna línea propia de `main` se perdió), correr la prueba de humo y los tests nuevos, y dejar
+cada corrección de integración con su test negativo que falle sobre el código de la rama original.
+
+## 10. Rastro
 
 **Corrección:** registrar rechazos (estado, motivo, ruta recortada, método) y también las acciones sensibles exitosas.
 Nunca cuerpos, tokens ni datos de tarjeta. Alertar por volumen de rechazos y por recorridos de ids.

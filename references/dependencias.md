@@ -39,9 +39,18 @@ Estados: **alcanzable** (el código lo ejecuta), **condicional** (tras activar u
 Un "condicional" deducido leyendo puede estar mal. Si sostiene una prioridad, confirmarlo en local con la prueba mínima:
 código de estado, memoria consumida, si se emitió el token. No hace falta una explotación completa.
 
+**Una corrección cambia la alcanzabilidad de otras.** Activar la verificación TLS vuelve alcanzable un CVE del bundle
+de autoridades (una CA comprometida pasa a ser aceptada); habilitar un módulo trae sus CVE al runtime. Después de cada
+corrección, repasar los descartados que dependían de lo que se acaba de cambiar.
+
 Los descartados van al informe con su motivo, no se borran: cambian si mañana alguien activa la opción. Las alertas
 automáticas (Dependabot, `npm audit`) cuentan todo lo instalado; explicarle la diferencia al equipo en lugar de forzar
 que los números coincidan.
+
+**Reportes de otro entorno.** Antes de analizar un `pip-audit` pegado por el usuario, comparar sus versiones con las del
+repositorio: si difieren las transitivas, aparecen paquetes que nada requiere o faltan los que ya se actualizaron, es un
+entorno viejo con requirements nuevos encima. Decirlo, preguntar de qué entorno es y recomendar reconstruirlo con un lock
+(ver `actualizacion.md`, paso 6). Después, igual, clasificar cada aviso por alcanzabilidad.
 
 ## 3. Escribir la circunstancia
 
@@ -81,4 +90,6 @@ El sistema operativo importa: un CVE de Windows no afecta al contenedor Linux, p
 - Revisar cambios de **formato o comportamiento**, no solo que compile. Un salto mayor de una librería de
   serialización puede cambiar la forma de los errores y romper a los clientes en silencio.
 - Volver a auditar, construir y correr los tests. Lockfile fijo y revisado en cada PR.
+- Si el pedido es una actualización completa del framework, seguir `actualizacion.md`: línea de base, versión LTS,
+  entorno limpio, auditoría del entorno final y despliegue documentado.
 - Si el paquete no se usa, sacarlo.
