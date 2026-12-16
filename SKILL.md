@@ -1,6 +1,6 @@
 ---
 name: jnc-blue
-description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), se hace preguntas recursivas para encontrar fallas leves que combinadas causan un daño catastrófico, clasifica CVE de dependencias según dónde se ejecutan, corrige con tests de regresión y entrega siempre un informe HTML de amenazas y soluciones. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
+description: JNC Blue Team — análisis defensivo paso a paso de una aplicación propia. Mapea quién adjunta credenciales, encadena fallas (SSRF, proxy abierto, token expuesto, IDOR, escritura masiva), se hace preguntas recursivas para encontrar fallas leves que combinadas causan un daño catastrófico, clasifica CVE de dependencias según dónde se ejecutan y si el código llega a la ruta vulnerable, corrige con tests de regresión y entrega siempre un informe HTML de amenazas y soluciones. Usar cuando pidan revisar la seguridad de un proyecto, "qué pasaría si nos atacan", auditar rutas o proxies, priorizar vulnerabilidades o CVE, preparar un ejercicio red/blue team, o explicar un riesgo a un equipo. Security review, threat modeling, hardening, blue team.
 trigger: /jnc-blue
 ---
 
@@ -27,6 +27,8 @@ termina en una corrección con su test, no en un exploit.
 - Los hallazgos son información sensible. No publicarlos ni subirlos a un repo público. Antes de cualquier push,
   revisar la visibilidad del destino.
 - Distinguir siempre **verificado** (leído en el código o reproducido en local) de **deducido**. No inflar severidades.
+- Verificar con la **prueba mínima** que demuestra el punto (código de estado, memoria, si se emitió un token o cambió
+  un registro), no con la cadena de explotación completa.
 
 ## Recorrido
 
@@ -64,8 +66,10 @@ Preguntar en cada eslabón: **autenticado, ¿pero como quién y sobre qué?** "E
 Anotar la brecha como un hallazgo más.
 
 ### 6. Dependencias
-Seguir `references/dependencias.md`. Se ordenan por **dónde se ejecutan** (producción, build, equipo local) y por la
-circunstancia que las vuelve explotables, no solo por el puntaje.
+Seguir `references/dependencias.md`. Se ordenan por **dónde se ejecutan** (producción, build, equipo local), por
+**alcanzabilidad** (si el código ejecuta la función afectada) y por la circunstancia que las vuelve explotables, no solo
+por el puntaje. Un paquete instalado no es un riesgo hasta que se demuestra que su ruta vulnerable corre; los
+descartados se informan con su motivo.
 
 ### 7. Corregir
 - **Empezar por lo que corta más cadenas**, aunque sea una falla leve. Después, repetir el paso 4 para ver si queda otro
@@ -82,6 +86,12 @@ circunstancia que las vuelve explotables, no solo por el puntaje.
 Por cada corrección, un test del uso legítimo y varios negativos (ver cada clase en `fallas.md`). Comprobar que el test
 negativo **falla sin la corrección**. Correr la suite antes y después, para no atribuirse ni ocultar fallas previas.
 
+- Los clientes de prueba de alto nivel normalizan la entrada. Para cuerpos, charsets o encabezados malformados, mandar
+  bytes crudos al handler (WSGI/ASGI) o al servidor local: si no, el error lo da el cliente y se prueba el cliente, no la
+  aplicación.
+- Al actualizar dependencias, comparar con la misma prueba de humo la versión anterior y la nueva, en una copia del
+  entorno (`dependencias.md`, paso 5).
+
 ### 9. Informar
 Generar el informe HTML (`references/informe.md`). Es obligatorio. El simulador (`references/simulador.md`) es un extra,
 para cuando hay que mostrarle el ataque paso a paso a un equipo.
@@ -96,5 +106,6 @@ para cuando hay que mostrarle el ataque paso a paso a un equipo.
 Antes de cerrar, comprobar:
 - [ ] La última vuelta de preguntas no sumó ninguna capacidad, o está escrito qué faltó recorrer.
 - [ ] Cada falla tiene solución, certeza y estado.
-- [ ] El informe abre sin avisos y no contiene secretos ni datos personales.
+- [ ] El informe abre sin avisos y no contiene secretos ni datos personales. Buscar en el archivo cada secreto hallado
+      durante el análisis (por su valor y por su comienzo): es fácil copiarlo al describir dónde está.
 - [ ] La carpeta del informe está fuera de Git y de la imagen.

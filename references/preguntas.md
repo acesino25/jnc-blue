@@ -52,6 +52,9 @@ Si el sistema es grande, acotar por daño y no por cansancio, y dejar escrito qu
 | Reintento automático | Borrado del registro al fallar | Error interno como 400 | Cobro duplicado |
 | Dependencia sin fijar | Secretos en el build | Host compartido | Compromiso de producción |
 | Subdominio olvidado | Cookie para todo el dominio | Sin control de origen | Acciones en nombre del usuario |
+| TLS sin verificar por defecto | Posición en la red | Identidad tomada de los claims | Toma de cuenta de administrador |
+| Autenticación que lee el cuerpo | Parser que acepta el códec del cliente | Sin sesión previa | Memoria agotada con pedidos chicos |
+| Debug encendido por defecto | Clave secreta de ejemplo | Herramienta de debug que firma con esa clave | Consultas arbitrarias a la base |
 
 Es un disparador, no una lista cerrada. La combinación propia del sistema casi nunca está en una tabla.
 

@@ -106,7 +106,24 @@ Conservar el registro del intento, aunque falle lo posterior al cobro.
 
 **Tests:** el proveedor aprueba y falla el guardado: el registro queda y un segundo intento no vuelve a cobrar.
 
-## 7. Rastro
+## 7. Valores por defecto que fallan abiertos
+
+**Señales:** `env("DEBUG", default=True)`; verificación TLS apagada por defecto (`VERIFY_SSL=False`, `verify=False`);
+clave secreta con valor de ejemplo; credenciales escritas como `default=` en el código; hosts o CORS en `*`; un archivo de
+configuración de producción que no está en el repositorio y del que depende el arranque.
+
+**Por qué importa:** alcanza con que falte una variable en un ambiente para que el sistema arranque inseguro y sin
+avisar. Combinado con la identidad delegada (clase 5), un TLS sin verificar le permite a quien está en la red responder
+como el proveedor de identidad.
+
+**Corrección:** lo sensible no tiene valor por defecto: si falta, la aplicación no arranca. Para el resto, valores
+seguros por defecto (debug apagado, TLS verificado). Las credenciales salen del código y, si estuvieron en el historial,
+se **rotan**. Correr el chequeo de despliegue del framework (`manage.py check --deploy` o equivalente).
+
+**Tests:** arrancar sin la variable falla; con el entorno vacío no se activan debug ni herramientas de desarrollo; el
+cliente HTTP rechaza un certificado inválido.
+
+## 8. Rastro
 
 **Corrección:** registrar rechazos (estado, motivo, ruta recortada, método) y también las acciones sensibles exitosas.
 Nunca cuerpos, tokens ni datos de tarjeta. Alertar por volumen de rechazos y por recorridos de ids.
